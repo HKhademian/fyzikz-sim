@@ -106,6 +106,8 @@ const resolveCollision = (a: Circle, b: Circle) => {
 export default function PhysicsCanvas() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const circles = useRef<Circle[]>([]);
+  const draggedCircle = useRef<Circle | null>(null);
+  const offset = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -113,7 +115,6 @@ export default function PhysicsCanvas() {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    // Init circles
     const count = 1;
     for (let i = 0; i < count; ++i) {
       const radius = 20 + Math.random() * 10;
@@ -124,7 +125,6 @@ export default function PhysicsCanvas() {
       circles.current.push(new Circle(x, y, vx, vy, radius));
     }
 
-    // Handle click to spawn
     const handleClick = (e: MouseEvent) => {
       const rect = canvas.getBoundingClientRect();
       const x = e.clientX - rect.left;
@@ -134,16 +134,51 @@ export default function PhysicsCanvas() {
       const vy = (Math.random() - 0.5) * 5;
       circles.current.push(new Circle(x, y, vx, vy, radius));
     };
+
+    const handleMouseDown = (e: MouseEvent) => {
+      const rect = canvas.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      for (const circle of circles.current) {
+        const dx = x - circle.x;
+        const dy = y - circle.y;
+        if (Math.hypot(dx, dy) <= circle.radius) {
+          draggedCircle.current = circle;
+          offset.current = { x: dx, y: dy };
+          circle.vx = 0;
+          circle.vy = 0;
+          break;
+        }
+      }
+    };
+
+    const handleMouseMove = (e: MouseEvent) => {
+      if (!draggedCircle.current) return;
+      const rect = canvas.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      draggedCircle.current.x = x - offset.current.x;
+      draggedCircle.current.y = y - offset.current.y;
+    };
+
+    const handleMouseUp = () => {
+      draggedCircle.current = null;
+    };
+
     canvas.addEventListener('click', handleClick);
+    canvas.addEventListener('mousedown', handleMouseDown);
+    window.addEventListener('mousemove', handleMouseMove);
+    window.addEventListener('mouseup', handleMouseUp);
 
     let animationId: number;
     const animate = () => {
       ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-      // Collision checks
       for (let i = 0; i < circles.current.length; i++) {
         const c = circles.current[i];
-        c.update(canvas);
+        if (c !== draggedCircle.current) {
+          c.update(canvas);
+        }
 
         for (let j = i + 1; j < circles.current.length; j++) {
           if (isColliding(c, circles.current[j])) {
@@ -162,15 +197,18 @@ export default function PhysicsCanvas() {
     return () => {
       cancelAnimationFrame(animationId);
       canvas.removeEventListener('click', handleClick);
+      canvas.removeEventListener('mousedown', handleMouseDown);
+      window.removeEventListener('mousemove', handleMouseMove);
+      window.removeEventListener('mouseup', handleMouseUp);
     };
   }, []);
 
-  return (<>
+  return (
     <canvas
       ref={canvasRef}
       width={800}
       height={600}
       style={{ border: '1px solid #ccc', background: '#fff' }}
     />
-  </>);
+  );
 }
