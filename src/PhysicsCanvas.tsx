@@ -124,6 +124,18 @@ export default function PhysicsCanvas() {
       circles.current.push(new Circle(x, y, vx, vy, radius));
     }
 
+    // Handle click to spawn
+    const handleClick = (e: MouseEvent) => {
+      const rect = canvas.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      const radius = 20 + Math.random() * 10;
+      const vx = (Math.random() - 0.5) * 5;
+      const vy = (Math.random() - 0.5) * 5;
+      circles.current.push(new Circle(x, y, vx, vy, radius));
+    };
+    canvas.addEventListener('click', handleClick);
+
     let animationId: number;
     const animate = () => {
       ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -143,10 +155,14 @@ export default function PhysicsCanvas() {
       }
 
       animationId = requestAnimationFrame(animate);
-      return () => cancelAnimationFrame(animationId);
     };
 
     animate();
+
+    return () => {
+      cancelAnimationFrame(animationId);
+      canvas.removeEventListener('click', handleClick);
+    };
   }, []);
 
   return (<>
