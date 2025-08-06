@@ -1,8 +1,8 @@
 import { useRef, useEffect } from 'react';
 
 const gravity = 0.5;
-const bounce = 0.3;
-const friction = 0.7;
+const bounce = 0.7;
+const friction = 0.99;
 
 interface iBody {
   x: number;
@@ -75,32 +75,39 @@ const resolveCollision = (a: Circle, b: Circle) => {
   const dist = Math.hypot(dx, dy);
   if (dist === 0) return;
 
-  const nx = dx / dist;
-  const ny = dy / dist;
-  const overlap = 0.5 * (dist - a.radius - b.radius);
+  // Minimum translation distance to push balls apart after intersecting
+  const overlap = a.radius + b.radius - dist;
+  if (overlap > 0) {
+    const nx = dx / dist;
+    const ny = dy / dist;
 
-  a.x -= overlap * nx;
-  a.y -= overlap * ny;
-  b.x += overlap * nx;
-  b.y += overlap * ny;
+    // Move circles apart proportionally to their mass
+    const totalMass = a.mass + b.mass;
+    a.x -= (overlap * nx * b.mass) / totalMass;
+    a.y -= (overlap * ny * b.mass) / totalMass;
+    b.x += (overlap * nx * a.mass) / totalMass;
+    b.y += (overlap * ny * a.mass) / totalMass;
 
-  const vxRel = a.vx - b.vx;
-  const vyRel = a.vy - b.vy;
-  const velAlongNormal = vxRel * nx + vyRel * ny;
+    // Relative velocity
+    const vxRel = a.vx - b.vx;
+    const vyRel = a.vy - b.vy;
+    const velAlongNormal = vxRel * nx + vyRel * ny;
 
-  if (velAlongNormal > 0) return;
+    if (velAlongNormal < 0) {
+      // Calculate impulse scalar
+      const restitution = bounce;
+      const impulse = -(1 + restitution) * velAlongNormal / (1 / a.mass + 1 / b.mass);
 
-  const restitution = Math.min(bounce, bounce);
-  const impulse = -(1 + restitution) * velAlongNormal;
-  const totalMass = a.mass + b.mass;
+      // Apply impulse to the velocities
+      const impulseX = impulse * nx;
+      const impulseY = impulse * ny;
 
-  const impulseX = (impulse * nx) / totalMass;
-  const impulseY = (impulse * ny) / totalMass;
-
-  a.vx -= impulseX * b.mass;
-  a.vy -= impulseY * b.mass;
-  b.vx += impulseX * a.mass;
-  b.vy += impulseY * a.mass;
+      a.vx += impulseX / a.mass;
+      a.vy += impulseY / a.mass;
+      b.vx -= impulseX / b.mass;
+      b.vy -= impulseY / b.mass;
+    }
+  }
 };
 
 export default function PhysicsCanvas() {
