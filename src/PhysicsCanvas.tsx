@@ -15,48 +15,97 @@ interface iBody {
   draw(ctx: CanvasRenderingContext2D): void;
 }
 
+class Vector {
+  constructor(public x: number, public y: number) { }
+
+  add(v: Vector) {
+    this.x += v.x;
+    this.y += v.y;
+    return this;
+  }
+
+  subtract(v: Vector) {
+    this.x -= v.x;
+    this.y -= v.y;
+    return this;
+  }
+
+  scale(s: number) {
+    this.x *= s;
+    this.y *= s;
+    return this;
+  }
+
+  clone() {
+    return new Vector(this.x, this.y);
+  }
+
+  length() {
+    return Math.hypot(this.x, this.y);
+  }
+
+  normalize() {
+    const len = this.length();
+    if (len > 0) {
+      this.x /= len;
+      this.y /= len;
+    }
+    return this;
+  }
+
+  dot(v: Vector) {
+    return this.x * v.x + this.y * v.y;
+  }
+}
+
 class Circle implements iBody {
   public mass: number;
 
   constructor(
-    public x: number,
-    public y: number,
-    public vx: number,
-    public vy: number,
+    public pos: Vector,
+    public vel: Vector,
     public radius: number,
   ) {
     this.mass = radius;
   }
 
+  get x() { return this.pos.x; }
+  set x(val: number) { this.pos.x = val; }
+  get y() { return this.pos.y; }
+  set y(val: number) { this.pos.y = val; }
+  get vx() { return this.vel.x; }
+  set vx(val: number) { this.vel.x = val; }
+  get vy() { return this.vel.y; }
+  set vy(val: number) { this.vel.y = val; }
+
   update(canvas: HTMLCanvasElement) {
-    this.vy += gravity;
-    this.x += this.vx;
-    this.y += this.vy;
+    this.vel.y += gravity;
+    this.pos.add(this.vel);
 
     // Wall collisions
-    if (this.x + this.radius > canvas.width) {
-      this.x = canvas.width - this.radius;
-      this.vx *= -bounce;
+    if (this.pos.x + this.radius > canvas.width) {
+      this.pos.x = canvas.width - this.radius;
+      this.vel.x *= -bounce;
     }
-    else if (this.x - this.radius < 0) {
-      this.x = this.radius;
-      this.vx *= -bounce;
+    else if (this.pos.x - this.radius < 0) {
+      this.pos.x = this.radius;
+      this.vel.x *= -bounce;
     }
 
-    if (this.y + this.radius > canvas.height) {
-      this.y = canvas.height - this.radius;
-      this.vy *= -bounce;
-      this.vx *= friction;
+    if (this.pos.y + this.radius > canvas.height) {
+      this.pos.y = canvas.height - this.radius;
+      this.vel.y *= -bounce;
+      this.vel.x *= friction;
     }
-    else if (this.y - this.radius < 0) {
-      this.y = this.radius;
-      this.vy *= -bounce;
+    else if (this.pos.y - this.radius < 0) {
+      this.pos.y = this.radius;
+      this.vel.y *= -bounce;
     }
   }
 
   draw(ctx: CanvasRenderingContext2D) {
     ctx.beginPath();
-    ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+    ctx.arc(this.pos.x, this.pos.y, this.radius, 0, Math.PI * 2);
     ctx.fillStyle = '#007bff';
     ctx.fill();
     ctx.closePath();
@@ -114,7 +163,7 @@ export default function PhysicsCanvas() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const circles = useRef<Circle[]>([]);
   const draggedCircle = useRef<Circle | null>(null);
-  const offset = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const offset = useRef(new Vector(0, 0));
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -122,14 +171,15 @@ export default function PhysicsCanvas() {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    const count = 1;
+    const count = 5;
+    circles.current.length = 0;
     for (let i = 0; i < count; ++i) {
       const radius = 20 + Math.random() * 10;
       const x = Math.random() * (canvas.width - radius * 2) + radius;
       const y = Math.random() * (canvas.height - radius * 2) + radius;
       const vx = (Math.random() - 0.5) * 5;
       const vy = (Math.random() - 0.5) * 5;
-      circles.current.push(new Circle(x, y, vx, vy, radius));
+      circles.current.push(new Circle(new Vector(x, y), new Vector(vx, vy), radius));
     }
 
     const handleClick = (e: MouseEvent) => {
@@ -139,7 +189,7 @@ export default function PhysicsCanvas() {
       const radius = 20 + Math.random() * 10;
       const vx = (Math.random() - 0.5) * 5;
       const vy = (Math.random() - 0.5) * 5;
-      circles.current.push(new Circle(x, y, vx, vy, radius));
+      circles.current.push(new Circle(new Vector(x, y), new Vector(vx, vy), radius));
     };
 
     const handleMouseDown = (e: MouseEvent) => {
@@ -151,7 +201,7 @@ export default function PhysicsCanvas() {
         const dy = y - circle.y;
         if (Math.hypot(dx, dy) <= circle.radius) {
           draggedCircle.current = circle;
-          offset.current = { x: dx, y: dy };
+          offset.current = new Vector(dx, dy);
           circle.vx = 0;
           circle.vy = 0;
           break;
